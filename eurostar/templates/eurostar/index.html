@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Eurostar Database Application</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f6f7fb; }
+        .navbar-brand { font-weight: 700; }
+        .card { border: none; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+        .table thead th { background-color: #f1f3f5; }
+    </style>
+    {% load static %}
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom">
+        <div class="container">
+            <a class="navbar-brand" href="#">Eurostar DB</a>
+        </div>
+    </nav>
+
+    <div class="container my-4">
+        {% if created == '1' %}
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            Passenger created successfully.
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% elif created == '0' %}
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            Failed to create passenger. Please check your input.
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endif %}
+
+        <div class="row g-4">
+            <!-- Passengers -->
+            <div class="col-12 col-lg-7">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <h5 class="card-title mb-0">Passengers</h5>
+                            <div class="d-flex gap-2">
+                                <input id="passengerSearch" type="text" class="form-control form-control-sm" placeholder="Search..." style="width: 220px;">
+                                <button class="btn btn-primary btn-sm" onclick="viewPassengers()">Load</button>
+                                <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#createPassengerModal">Add Passenger</button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table id="passengerTable" class="table table-hover align-middle" style="display: none;">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>First Name</th>
+                                        <th>Last Name</th>
+                                        <th>DOB</th>
+                                        <th>Type</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="passengerTableBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="noPassengers" class="text-muted" style="display:none;">No passengers found</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Advanced Query Section -->
+            <div class="col-12 col-lg-5">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">Advanced Query</h5>
+                        <div class="mb-3">
+                            <label class="form-label">Query Type</label>
+                            <select id="queryType" class="form-select">
+                                <option value="employee_trips">Employee Trips</option>
+                                <option value="passenger_bookings">Passenger Bookings</option>
+                                <option value="station_routes">Station Routes</option>
+                                <option value="train_trips">Train Schedule</option>
+                                <option value="route_trips">Route Trips</option>
+                            </select>
+                        </div>
+                        <div id="queryInputContainer" class="mb-3">
+                            <label id="queryInputLabel" class="form-label">Employee ID</label>
+                            <input type="text" id="queryInput" class="form-control" placeholder="Enter ID">
+                        </div>
+                        <button class="btn btn-outline-primary w-100" onclick="executeQuery()">Query</button>
+                        <div id="queryResults" class="mt-3"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Universal Data Manager for all tables -->
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <h5 class="card-title mb-0">Data Manager</h5>
+                            <div class="d-flex gap-2">
+                                <select id="entitySelector" class="form-select form-select-sm" style="width: 220px;">
+                                    <option value="passengers">Passengers</option>
+                                    <option value="stations">Stations</option>
+                                    <option value="routes">Routes</option>
+                                    <option value="trains">Trains</option>
+                                    <option value="employees">Employees</option>
+                                    <option value="trips">Trips</option>
+                                    <option value="crew_assignments">Crew Assignments</option>
+                                    <option value="bookings">Bookings</option>
+                                </select>
+                                <button class="btn btn-primary btn-sm" id="btnLoadEntity">Load</button>
+                                <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#genericCreateModal">Add</button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table id="entityTable" class="table table-striped align-middle" style="display:none;">
+                                <thead id="entityThead"></thead>
+                                <tbody id="entityTbody"></tbody>
+                            </table>
+                        </div>
+                        <div id="noEntityData" class="text-muted" style="display:none;">No data</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Passenger Modal -->
+    <div class="modal fade" id="createPassengerModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Passenger</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form method="post" action="{% url 'create_passenger' %}">
+                    <div class="modal-body">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label">First Name</label>
+                            <input name="first_name" type="text" class="form-control" placeholder="First name" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Last Name</label>
+                            <input name="last_name" type="text" class="form-control" placeholder="Last name" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Date of Birth</label>
+                            <input name="dob" type="date" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Passenger Type</label>
+                            <input name="passenger_type" type="text" class="form-control" placeholder="e.g., Adult/Child/Senior" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Create</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const table = document.getElementById('passengerTable');
+        const tbody = document.getElementById('passengerTableBody');
+        const noPassengers = document.getElementById('noPassengers');
+        const searchInput = document.getElementById('passengerSearch');
+
+        function renderPassengers(passengers) {
+            tbody.innerHTML = '';
+            if (passengers && passengers.length) {
+                passengers.forEach(p => {
+                    const row = tbody.insertRow();
+                    row.insertCell(0).textContent = p.passenger_id;
+                    row.insertCell(1).textContent = p.first_name;
+                    row.insertCell(2).textContent = p.last_name;
+                    row.insertCell(3).textContent = p.dob;
+                    row.insertCell(4).textContent = p.passenger_type;
+                    const action = row.insertCell(5);
+                    action.innerHTML = `<button class="btn btn-sm btn-outline-danger" onclick="deletePassenger(${p.passenger_id})">Delete</button>`;
+                });
+                table.style.display = 'table';
+                noPassengers.style.display = 'none';
+            } else {
+                table.style.display = 'none';
+                noPassengers.style.display = 'block';
+            }
+        }
+
+        function viewPassengers() {
+            fetch('/api/passengers/')
+                .then(r => r.json())
+                .then(data => {
+                    window.__ALL_PASSENGERS__ = data.passengers || [];
+                    applyFilter();
+                })
+                .catch(() => {
+                    tbody.innerHTML = '';
+                    table.style.display = 'none';
+                    noPassengers.style.display = 'block';
+                });
+        }
+
+        function applyFilter() {
+            const q = (searchInput.value || '').toLowerCase();
+            const rows = (window.__ALL_PASSENGERS__ || []).filter(p =>
+                String(p.passenger_id).includes(q) ||
+                (p.first_name || '').toLowerCase().includes(q) ||
+                (p.last_name || '').toLowerCase().includes(q) ||
+                (p.dob || '').toLowerCase().includes(q) ||
+                (p.passenger_type || '').toLowerCase().includes(q)
+            );
+            renderPassengers(rows);
+        }
+
+        searchInput.addEventListener('input', applyFilter);
+
+        // 若创建成功，自动刷新一次乘客列表
+        {% if created == '1' %}
+        document.addEventListener('DOMContentLoaded', () => viewPassengers());
+        {% endif %}
+
+        // ========== Advanced Query System ==========
+        const QUERY_CONFIGS = {
+            employee_trips: {
+                label: 'Employee ID',
+                placeholder: 'Enter Employee ID',
+                url: '/api/employee-trips/',
+                param: 'employee_id',
+                renderResult: (data) => {
+                    if (!data.trips || !data.trips.length) return '<div class="text-muted">No trips found</div>';
+                    let html = '';
+                    data.trips.forEach(t => {
+                        html += `<div class="border rounded p-2 mb-2">
+                            <div><strong>Trip ID:</strong> ${t.trip_id}</div>
+                            <div><strong>Departure:</strong> ${t.departure_time}</div>
+                            <div><strong>Arrival:</strong> ${t.arrival_time}</div>
+                            <div><strong>Route:</strong> ${t.route_name}</div>
+                            <div><strong>Role:</strong> ${t.assigned_role || 'N/A'}</div>
+                        </div>`;
+                    });
+                    return html;
+                }
+            },
+            passenger_bookings: {
+                label: 'Passenger ID',
+                placeholder: 'Enter Passenger ID',
+                url: '/api/passenger-bookings/',
+                param: 'passenger_id',
+                renderResult: (data) => {
+                    if (!data.bookings || !data.bookings.length) return '<div class="text-muted">No bookings found</div>';
+                    let html = '<table class="table table-sm"><thead><tr><th>Booking ID</th><th>Date</th><th>Class</th><th>Seat</th><th>Route</th><th>Departure</th></tr></thead><tbody>';
+                    data.bookings.forEach(b => {
+                        html += `<tr>
+                            <td>${b.booking_id}</td>
+                            <td>${b.booking_date}</td>
+                            <td>${b.travel_class}</td>
+                            <td>${b.seat_number}</td>
+                            <td>${b.route_name}</td>
+                            <td>${b.departure_time}</td>
+                        </tr>`;
+                    });
+                    html += '</tbody></table>';
+                    return html;
+                }
+            },
+            station_routes: {
+                label: 'Station ID',
+                placeholder: 'Enter Station ID',
+                url: '/api/station-routes/',
+                param: 'station_id',
+                renderResult: (data) => {
+                    if (!data.routes || !data.routes.length) return '<div class="text-muted">No routes found</div>';
+                    let html = '<table class="table table-sm"><thead><tr><th>Route</th><th>Distance</th><th>Journey Time</th><th>Operational Status</th></tr></thead><tbody>';
+                    data.routes.forEach(r => {
+                        html += `<tr>
+                            <td>${r.route_name}</td>
+                            <td>${r.base_distance} km</td>
+                            <td>${r.journey_time}</td>
+                            <td>${r.operational_status}</td>
+                        </tr>`;
+                    });
+                    html += '</tbody></table>';
+                    return html;
+                }
+            },
+            train_trips: {
+                label: 'Train ID',
+                placeholder: 'Enter Train ID',
+                url: '/api/train-trips/',
+                param: 'train_id',
+                renderResult: (data) => {
+                    if (!data.trips || !data.trips.length) return '<div class="text-muted">No trips found</div>';
+                    let html = '<table class="table table-sm"><thead><tr><th>Trip ID</th><th>Route</th><th>Departure</th><th>Arrival</th><th>Price (Direct)</th></tr></thead><tbody>';
+                    data.trips.forEach(t => {
+                        html += `<tr>
+                            <td>${t.trip_id}</td>
+                            <td>${t.route_name}</td>
+                            <td>${t.departure_time}</td>
+                            <td>${t.arrival_time}</td>
+                            <td>£${t.price_direct}</td>
+                        </tr>`;
+                    });
+                    html += '</tbody></table>';
+                    return html;
+                }
+            },
+            route_trips: {
+                label: 'Route ID',
+                placeholder: 'Enter Route ID',
+                url: '/api/route-trips/',
+                param: 'route_id',
+                renderResult: (data) => {
+                    if (!data.trips || !data.trips.length) return '<div class="text-muted">No trips found</div>';
+                    let html = '<table class="table table-sm"><thead><tr><th>Trip ID</th><th>Departure</th><th>Arrival</th><th>Train Model</th><th>Price</th></tr></thead><tbody>';
+                    data.trips.forEach(t => {
+                        html += `<tr>
+                            <td>${t.trip_id}</td>
+                            <td>${t.departure_time}</td>
+                            <td>${t.arrival_time}</td>
+                            <td>${t.train_model}</td>
+                            <td>£${t.price_direct}</td>
+                        </tr>`;
+                    });
+                    html += '</tbody></table>';
+                    return html;
+                }
+            }
+        };
+
+        const queryTypeSelector = document.getElementById('queryType');
+        const queryInputLabel = document.getElementById('queryInputLabel');
+        const queryInput = document.getElementById('queryInput');
+        const queryResults = document.getElementById('queryResults');
+
+        queryTypeSelector.addEventListener('change', () => {
+            const config = QUERY_CONFIGS[queryTypeSelector.value];
+            queryInputLabel.textContent = config.label;
+            queryInput.placeholder = config.placeholder;
+            queryInput.value = '';
+            queryResults.innerHTML = '';
+        });
+
+        function executeQuery() {
+            const queryType = queryTypeSelector.value;
+            const config = QUERY_CONFIGS[queryType];
+            const inputValue = queryInput.value.trim();
+
+            if (!inputValue) {
+                queryResults.innerHTML = '<div class="text-danger">Please enter a valid ID</div>';
+                return;
+            }
+
+            const requestBody = {};
+            requestBody[config.param] = inputValue;
+
+            fetch(config.url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestBody)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    queryResults.innerHTML = `<div class="alert alert-danger">${data.error}</div>`;
+                } else {
+                    queryResults.innerHTML = config.renderResult(data);
+                }
+            })
+            .catch(() => {
+                queryResults.innerHTML = '<div class="alert alert-danger">Query failed</div>';
+            });
+        }
+
+        function getCookie(name) {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length === 2) return parts.pop().split(';').shift();
+        }
+
+        function deletePassenger(id) {
+            if (!confirm('Are you sure to delete this passenger?')) return;
+            const csrfToken = getCookie('csrftoken');
+            fetch(`/passengers/${id}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': csrfToken || '',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
+            })
+            .then(r => {
+                if (!r.ok) throw new Error('Delete failed');
+                return r.json().catch(() => ({ success: true }));
+            })
+            .then(() => {
+                const pid = Number(id);
+                window.__ALL_PASSENGERS__ = (window.__ALL_PASSENGERS__ || []).filter(p => Number(p.passenger_id) !== pid);
+                applyFilter();
+            })
+            .catch(() => alert('Delete failed'));
+        }
+
+        // ========== Generic Data Manager ==========
+        const ENTITIES = {
+            passengers: {
+                listUrl: '/api/passengers/', key: 'passengers', id: 'passenger_id',
+                deleteUrl: id => `/passengers/${id}/delete/`,
+                fields: [
+                    {name:'first_name', label:'First Name', type:'text', required:true},
+                    {name:'last_name', label:'Last Name', type:'text', required:true},
+                    {name:'dob', label:'DOB', type:'date', required:true},
+                    {name:'passenger_type', label:'Type', type:'text', required:true},
+                ],
+                createUrl: '/passengers/create/'
+            },
+            stations: {
+                listUrl: '/api/stations/', key: 'stations', id: 'station_id',
+                deleteUrl: id => `/stations/${id}/delete/`,
+                fields: [
+                    {name:'station_name', label:'Name', type:'text', required:true},
+                    {name:'city', label:'City', type:'text', required:true},
+                    {name:'country', label:'Country', type:'text', required:true},
+                ],
+                createUrl: '/stations/create/'
+            },
+            routes: {
+                listUrl: '/api/routes/', key: 'routes', id: 'route_id',
+                deleteUrl: id => `/routes/${id}/delete/`,
+                fields: [
+                    {name:'route_name', label:'Name', type:'text', required:true},
+                    {name:'start_station', label:'Start Station ID', type:'number', required:true},
+                    {name:'terminal_station', label:'Terminal Station ID', type:'number', required:true},
+                    {name:'base_distance', label:'Base Distance', type:'number', required:true},
+                    {name:'journey_time', label:'Journey Time', type:'time', required:true},
+                    {name:'operational_status', label:'Operational Status', type:'text', required:true},
+                ],
+                createUrl: '/routes/create/'
+            },
+            trains: {
+                listUrl: '/api/trains/', key: 'trains', id: 'train_id',
+                deleteUrl: id => `/trains/${id}/delete/`,
+                fields: [
+                    {name:'train_model', label:'Model', type:'text', required:true},
+                    {name:'model_year', label:'Model Year', type:'number', required:true},
+                    {name:'capacity', label:'Capacity', type:'number', required:true},
+                    {name:'status', label:'Status', type:'text', required:true},
+                ],
+                createUrl: '/trains/create/'
+            },
+            employees: {
+                listUrl: '/api/employees/', key: 'employees', id: 'employee_id',
+                deleteUrl: id => `/employees/${id}/delete/`,
+                fields: [
+                    {name:'first_name', label:'First Name', type:'text', required:true},
+                    {name:'last_name', label:'Last Name', type:'text', required:true},
+                    {name:'hire_date', label:'Hire Date', type:'date', required:true},
+                    {name:'role_type', label:'Role Type', type:'text', required:true},
+                ],
+                createUrl: '/employees/create/'
+            },
+            trips: {
+                listUrl: '/api/trips/', key: 'trips', id: 'trip_id',
+                deleteUrl: id => `/trips/${id}/delete/`,
+                fields: [
+                    {name:'departure_time', label:'Departure', type:'datetime-local', required:true},
+                    {name:'arrival_time', label:'Arrival', type:'datetime-local', required:true},
+                    {name:'price_direct', label:'Price Direct', type:'number', step:'0.01', required:true},
+                    {name:'price_connecting', label:'Price Connecting', type:'number', step:'0.01', required:true},
+                    {name:'route', label:'Route ID', type:'number', required:true},
+                    {name:'train', label:'Train ID', type:'number', required:true},
+                    {name:'connecting_trip', label:'Connecting Trip ID', type:'number', required:false},
+                ],
+                createUrl: '/trips/create/'
+            },
+            crew_assignments: {
+                listUrl: '/api/crew-assignments/', key: 'crew_assignments', id: ['employee_id','trip_id'],
+                deleteUrl: (ids) => `/crew-assignments/${ids[0]}/${ids[1]}/delete/`,
+                fields: [
+                    {name:'employee', label:'Employee ID', type:'number', required:true},
+                    {name:'trip', label:'Trip ID', type:'number', required:true},
+                    {name:'assigned_role', label:'Assigned Role', type:'text', required:true},
+                ],
+                createUrl: '/crew-assignments/create/'
+            },
+            bookings: {
+                listUrl: '/api/bookings/', key: 'bookings', id: 'booking_id',
+                deleteUrl: id => `/bookings/${id}/delete/`,
+                fields: [
+                    {name:'travel_class', label:'Travel Class', type:'text', required:true},
+                    {name:'seat_number', label:'Seat', type:'text', required:true},
+                    {name:'passenger', label:'Passenger ID', type:'number', required:true},
+                    {name:'trip', label:'Trip ID', type:'number', required:true},
+                ],
+                createUrl: '/bookings/create/'
+            }
+        };
+
+        const entitySelector = document.getElementById('entitySelector');
+        const btnLoadEntity = document.getElementById('btnLoadEntity');
+        const entityTable = document.getElementById('entityTable');
+        const entityThead = document.getElementById('entityThead');
+        const entityTbody = document.getElementById('entityTbody');
+        const noEntityData = document.getElementById('noEntityData');
+
+        function buildTable(data, idField) {
+            entityThead.innerHTML = '';
+            entityTbody.innerHTML = '';
+            if (!data || !data.length) {
+                entityTable.style.display = 'none';
+                noEntityData.style.display = 'block';
+                return;
+            }
+            const keys = Object.keys(data[0]);
+            const tr = document.createElement('tr');
+            keys.forEach(k => {
+                const th = document.createElement('th'); th.textContent = k; tr.appendChild(th);
+            });
+            const thAct = document.createElement('th'); thAct.textContent = 'Actions'; tr.appendChild(thAct);
+            entityThead.appendChild(tr);
+
+            data.forEach(row => {
+                const trb = document.createElement('tr');
+                keys.forEach(k => {
+                    const td = document.createElement('td'); td.textContent = row[k]; trb.appendChild(td);
+                });
+                const tdAct = document.createElement('td');
+                const btn = document.createElement('button'); btn.className='btn btn-sm btn-outline-danger'; btn.textContent='Delete';
+                btn.onclick = () => {
+                    let targetId = null;
+                    if (Array.isArray(idField)) targetId = idField.map(f => row[f]);
+                    else targetId = row[idField];
+                    genericDelete(targetId);
+                };
+                tdAct.appendChild(btn); trb.appendChild(tdAct);
+                entityTbody.appendChild(trb);
+            });
+            noEntityData.style.display = 'none';
+            entityTable.style.display = 'table';
+        }
+
+        function loadEntity() {
+            const key = entitySelector.value;
+            const conf = ENTITIES[key];
+            fetch(conf.listUrl)
+                .then(r => r.json())
+                .then(data => buildTable(data[conf.key] || [], conf.id))
+                .catch(() => { entityTable.style.display='none'; noEntityData.style.display='block'; });
+        }
+        btnLoadEntity.addEventListener('click', loadEntity);
+
+        function getCookie(name) {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length === 2) return parts.pop().split(';').shift();
+        }
+
+        function genericDelete(idOrIds) {
+            const key = entitySelector.value;
+            const conf = ENTITIES[key];
+            if (!confirm('Confirm delete?')) return;
+            const csrfToken = getCookie('csrftoken') || '';
+            const url = conf.deleteUrl(idOrIds);
+            fetch(url, { method:'POST', headers:{'X-CSRFToken': csrfToken, 'X-Requested-With': 'XMLHttpRequest'}, credentials:'same-origin' })
+                .then(r => { if (!r.ok) throw new Error(); return r.json().catch(()=>({success:true})); })
+                .then(() => loadEntity())
+                .catch(() => alert('Delete failed'));
+        }
+    </script>
+
+    <!-- Generic Create Modal -->
+    <div class="modal fade" id="genericCreateModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Record</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="genericCreateForm">
+                    <div class="modal-body">
+                        {% csrf_token %}
+                        <div id="genericFields" class="row g-3"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Create</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Build fields when modal opens
+        const genericModal = document.getElementById('genericCreateModal');
+        const genericFields = document.getElementById('genericFields');
+        const genericForm = document.getElementById('genericCreateForm');
+        genericModal.addEventListener('show.bs.modal', () => {
+            const conf = ENTITIES[entitySelector.value];
+            genericFields.innerHTML = '';
+            conf.fields.forEach(f => {
+                const div = document.createElement('div'); div.className='col-12';
+                const label = document.createElement('label'); label.className='form-label'; label.textContent = f.label;
+                const input = document.createElement('input'); input.className='form-control'; input.name=f.name; input.type=f.type||'text';
+                if (f.required) input.required = true; if (f.step) input.step = f.step;
+                div.appendChild(label); div.appendChild(input); genericFields.appendChild(div);
+            });
+        });
+
+        genericForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const conf = ENTITIES[entitySelector.value];
+            const formData = new FormData(genericForm);
+            const csrfToken = getCookie('csrftoken') || '';
+            fetch(conf.createUrl, { method:'POST', body: formData, headers:{'X-CSRFToken': csrfToken, 'X-Requested-With':'XMLHttpRequest'}, credentials:'same-origin' })
+                .then(r => r.json())
+                .then(resp => {
+                    if (!resp.success) throw new Error();
+                    const modal = bootstrap.Modal.getInstance(genericModal); modal.hide();
+                    genericForm.reset();
+                    loadEntity();
+                })
+                .catch(() => alert('Create failed'));
+        });
+    </script>
+</body>
+</html>
